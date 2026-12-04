@@ -85,12 +85,17 @@ export type PreorderTerms = {
   lapsePolicy?: "refund_credit" | "keep" | null;
   maxPerCustomer?: number | null;
 };
+export type PermissionFlags = { access: boolean; create: boolean; read: boolean; update: boolean; delete: boolean };
 export type User = {
   id: string;
   email: string;
   name: string;
   role: "CUSTOMER" | "ADMIN" | "STAFF";
   balance: number;
+  /** Team member's access per module (server/permissions.mjs). Menus only; the server decides. */
+  permissions?: Record<string, PermissionFlags>;
+  /** Name of the team member's access role (staff_roles). */
+  staffRole?: string | null;
   /** Public file URL, or null when the account has no photo. */
   avatarUrl?: string | null;
   /** Email verification (server/email-verification.mjs). Staff / demo: always true. */

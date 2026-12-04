@@ -225,6 +225,12 @@ export function createAdminCustomerApis({
       where.push("a.entity_id = ?");
       params.push(entity);
     }
+    const total = query.cursor
+      ? undefined
+      : one(
+          `SELECT COUNT(*) AS n FROM audit a LEFT JOIN users u ON u.id=a.user_id WHERE ${where.join(" AND ")}`,
+          ...params,
+        ).n;
     if (query.cursor) {
       const before = Number(query.cursor);
       if (!Number.isInteger(before)) fail(400, "cursor ไม่ถูกต้อง");
@@ -240,7 +246,8 @@ export function createAdminCustomerApis({
       limit + 1,
     );
     const page = rows.slice(0, limit).map((r) => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null }));
-    return { entries: page, nextCursor: rows.length > limit ? String(page[page.length - 1].id) : null };
+    const nextCursor = rows.length > limit ? String(page[page.length - 1].id) : null;
+    return total === undefined ? { entries: page, nextCursor } : { entries: page, nextCursor, total };
   }
 
   /**

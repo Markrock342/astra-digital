@@ -235,7 +235,7 @@ export function createAPIHandler(service, { rateLimit, d1Catalog } = {}) {
       const token = /(?:^|;\s*)astra_session=([a-f0-9]+)/.exec(
         request.headers.get("Cookie") ?? "",
       )?.[1];
-      const user = service.session(token);
+      let user = service.session(token);
       let input = {};
       let uploadBytes = null;
       const jsonLimit =
@@ -377,6 +377,10 @@ export function createAPIHandler(service, { rateLimit, d1Catalog } = {}) {
           throw new ApiError(429, "มีคำขอมากเกินไป กรุณาลองอีกครั้งในอีก 15 นาที");
         return send(200, service.resetPassword(input, ctx));
       }
+      // Team access roles (staff-roles.mjs): 403 when the role does not allow this request,
+      // or the request runs as ADMIN when the role grants more than the STAFF baseline.
+      if (user?.role === "STAFF" && service.applyStaffAccess)
+        user = service.applyStaffAccess(user, request.method, path, input);
       // Admin › สัญญาณผิดปกติ and › ข้อความอีเมล (server/fraud-template-routes.mjs).
       const fraudOrTemplate = routeFraudAndTemplates(service, { method: request.method, path, user, input, url });
       if (fraudOrTemplate) return send(...fraudOrTemplate);
@@ -540,6 +544,19 @@ export function createAPIHandler(service, { rateLimit, d1Catalog } = {}) {
         if (/^\/api\/admin\/transactions\/[^/]+$/.test(path))
           return send(200, service.adminTransactionDetail(user, path.split("/")[4]));
         if (path === "/api/admin/team") return send(200, { team: service.team(user) });
+        if (path === "/api/admin/staff-roles") return send(200, service.staffRoles(user));
+        if (path === "/api/admin/history/purchases")
+          return send(200, service.adminPurchaseHistory(user, {
+            q: url.searchParams.get("q") ?? undefined,
+            product: url.searchParams.get("product") ?? undefined,
+            customer: url.searchParams.get("customer") ?? undefined,
+            from: url.searchParams.get("from") ?? undefined,
+            to: url.searchParams.get("to") ?? undefined,
+            cursor: url.searchParams.get("cursor") ?? undefined,
+            limit: url.searchParams.get("limit") ?? undefined,
+          }));
+        if (/^\/api\/admin\/staff-roles\/[^/]+$/.test(path))
+          return send(200, service.staffRole(user, path.split("/")[4]));
         if (path === "/api/admin/alerts") return send(200, service.alertSettings(user));
         if (path === "/api/admin/backup") return send(200, service.backupStatus(user));
         if (path === "/api/admin/integrations")
@@ -711,6 +728,7 @@ export function createAPIHandler(service, { rateLimit, d1Catalog } = {}) {
             maxSpent: url.searchParams.get("maxSpent") ?? undefined,
             hasOrders: url.searchParams.get("hasOrders") ?? undefined,
             tag: url.searchParams.get("tag") ?? undefined,
+            role: url.searchParams.get("role") ?? undefined,
             sort: url.searchParams.get("sort") ?? undefined,
             cursor: url.searchParams.get("cursor") ?? undefined,
             limit: url.searchParams.get("limit") ?? undefined,
@@ -819,6 +837,8 @@ export function createAPIHandler(service, { rateLimit, d1Catalog } = {}) {
           return send(200, service.adminSetCustomerTags(user, path.split("/")[4], input));
         return send(404, { error: "ไม่พบหน้าที่ร้องขอ" });
       } else if (request.method === "DELETE") {
+        if (/^\/api\/admin\/staff-roles\/[^/]+$/.test(path))
+          return send(200, service.deleteStaffRole(user, path.split("/")[4]));
         if (/^\/api\/account\/sessions\/[^/]+$/.test(path)) {
           const result = service.revokeSession(user, token, path.split("/")[4]);
           // Signing out the device making the request also clears its cookie.
@@ -1022,6 +1042,9 @@ export function createAPIHandler(service, { rateLimit, d1Catalog } = {}) {
         if (/^\/api\/notifications\/[^/]+\/read$/.test(path))
           return send(200, service.markNotificationRead(user, path.split("/")[3]));
         if (path === "/api/admin/team") return send(200, service.saveStaff(user, input));
+        if (path === "/api/admin/staff-roles") return send(200, service.saveStaffRole(user, input));
+        if (/^\/api\/admin\/team\/[^/]+\/staff-role$/.test(path))
+          return send(200, service.assignStaffRole(user, path.split("/")[4], input));
         if (/^\/api\/admin\/team\/[^/]+\/role$/.test(path))
           return send(200, service.setMemberRole(user, path.split("/")[4], input));
         if (/^\/api\/admin\/team\/[^/]+\/active$/.test(path))

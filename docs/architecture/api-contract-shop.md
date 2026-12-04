@@ -296,3 +296,27 @@ Migration: `006_ledger_money.sql` (idempotent) ขยายคอลัมน์
 - แก้จาก #28: `GET /api/ledger` (กระเป๋าลูกค้า) และเครดิตในหน้าลูกค้าแสดงเฉพาะ kind เครดิต (ไม่รวม PAYMENT_IN/FEE/WITHDRAWAL) · `adminTransactions` summary ตอนกรองช่วงวันไม่พัง (เดิมตัดเงื่อนไข `created_at <=` ทิ้งแต่พารามิเตอร์ค้าง)
 - หน้าจอ: `/admin/payments` ใช้ `GET /api/admin/transactions`
 - `/api/admin/customers?status=` กรองสถานะจริงแล้ว
+
+## หลังบ้านแบบ thewestern — NOTT (4 ธ.ค. 2026, branch `feat/admin-backoffice-western`)
+
+รายงาน: [MARK_REPORT_ADMIN_BACKOFFICE_WESTERN](../database/MARK_REPORT_ADMIN_BACKOFFICE_WESTERN.md) · เพิ่มฟิลด์อย่างเดียว ไม่เปลี่ยนรูปแบบเดิม
+
+### ยอดรวมรายการ (`total`)
+- `GET /api/admin/orders` · `/customers` · `/products` · `/audit` · `/transactions` · `/history/purchases` คืน `total` (นับด้วยตัวกรองเดียวกัน) **เฉพาะหน้าแรก** (ไม่มี `cursor`) — หน้าถัดไปไม่มีฟิลด์นี้
+- `GET /api/admin/customers?role=CUSTOMER|STAFF|ADMIN|team|all` (ค่าเริ่มต้น CUSTOMER = เหมือนเดิม · ค่าอื่น → 400) · แถว STAFF มี `staffRole`
+
+### สิทธิ์การเข้าถึงทีมงาน (staff roles)
+- ตาราง `staff_roles(id, name, description, permissions JSON, built_in, created_at, updated_at)` + `users.staff_role_id` (สร้างด้วย `ensureStaffRoles` ทั้ง Node และ Worker) · บทบาทระบบ `staff` = สิทธิ์ STAFF เดิมทุกประการ (`staff_role_id` NULL = ใช้บทบาทนี้)
+- `GET /api/admin/staff-roles` → `{ roles[], modules[], baseline }` · `GET /api/admin/staff-roles/:id` → `{ role, modules, baseline }` — **ADMIN only**
+- `POST /api/admin/staff-roles` `{id?, name, description, permissions}` → `{ role }` · ชื่อซ้ำ (ไม่สนตัวพิมพ์) 409 · โมดูลไม่รู้จัก 400 · audit `STAFF_ROLE_CREATE` / `STAFF_ROLE_UPDATE`
+- `DELETE /api/admin/staff-roles/:id` → `{ deleted }` · บทบาทระบบหรือยังมีคนใช้ 409 · audit `STAFF_ROLE_DELETE`
+- `POST /api/admin/team/:id/staff-role` `{staffRoleId}` (`""` = บทบาทระบบ) → `{ memberId, staffRoleId, staffRole }` · ไม่ใช่ STAFF 404 · บทบาทไม่มี 400 · audit `STAFF_ROLE_ASSIGN`
+- `GET /api/me` ของ STAFF มี `permissions` + `staffRole` (ให้ UI ซ่อนเมนูเท่านั้น — server ตัดสินเอง)
+- การบังคับ: จุดเดียวใน `api-handler.mjs` ก่อน sub-router → `applyStaffAccess` · route → (module, action) จาก `routePermission` · ไม่มีสิทธิ์ 403 · สิทธิ์เกิน baseline ยกเป็น ADMIN **เฉพาะ request นั้น** · route ที่ไม่อยู่ใน map ใช้ gate เดิม
+- **มอบไม่ได้เลย (ADMIN เสมอ)**: การเงิน/คืนเงิน/ยกเลิก/สรุปการชำระ/สลิป/ใบกำกับภาษี/อนุมัติใบเสร็จ/ออเดอร์มือ/เครดิตและรีเซ็ตรหัสลูกค้า/เปิดดูรหัสที่ยังไม่ขาย/login กลุ่มที่นั่ง/ยกเลิกพรีออเดอร์ · ตั้งค่าร้าน · ทีมงานและสิทธิ์
+- `GET /api/admin` ของ STAFF ที่มีสิทธิ์สินค้า/สต็อกแต่ไม่มีภาพรวม → ได้ แต่ `revenue: null`
+
+### ประวัติการซื้อสินค้า
+- `GET /api/admin/history/purchases?q&product&customer&from&to&cursor&limit` (ADMIN หรือ STAFF ที่มี `history.purchases`) → `{ purchases[], nextCursor, total? }` · 1 แถว/ชิ้นที่ส่งแล้ว (`sold_at` ไม่ว่าง) เรียง `sold_at DESC, id DESC` · limit ≤ 100
+- แถว: `id, sold_at, order_id, ordered_at, preorder, defective, customer_*, product_*, variant_label` — **ไม่มีรหัส/ไอดี/รหัสผ่าน** (ดูได้ที่หน้าออเดอร์ผ่าน reveal + audit เดิม)
+- ประวัติการชำระเงินใช้ `GET /api/admin/transactions` เดิม (ADMIN only)

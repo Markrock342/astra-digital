@@ -101,6 +101,9 @@ import { AdminDailyClose, AdminReconcile, AdminWithdrawals } from "./AdminFinanc
 import { AdminReceiptSettings, AdminTaxInvoices } from "./AdminTaxInvoices";
 import { AdminOrderReceipts } from "./AdminOrderReceipts";
 import { AdminLogoSetting } from "./AdminLogo";
+import { activeItem, canOpen, NAV_GROUPS } from "./AdminNav";
+import { PaymentHistory, PurchaseHistory } from "./AdminHistory";
+import { AdminPermissions } from "./AdminPermissions";
 import type { AdminData, Features, Product, QueueItem } from "./types";
 /** Same shape as the editor's formValues state, for dirty checks. */
 const formSnapshot = (form: HTMLFormElement) => JSON.stringify(Object.fromEntries(new FormData(form)));
@@ -165,6 +168,31 @@ function Subnav({ items, current }: { items: string[][]; current: string }) {
     </nav>
   );
 }
+/** Team member opened a page their access role does not include. */
+function NoAccess() {
+  const { user } = useStore();
+  const pages = NAV_GROUPS.flatMap((g) => g.items).filter((item) => canOpen(user, item.module));
+  return (
+    <section className="reference-admin-card editor-panel">
+      <h1>ไม่มีสิทธิ์เข้าหน้านี้</h1>
+      <p>บทบาท{user?.staffRole ? " " + user.staffRole : "ของคุณ"} ยังไม่ได้เปิดหน้านี้ ติดต่อแอดมินร้านหากต้องใช้งาน</p>
+      <div className="admin-action-row no-access-links">
+        {canOpen(user, "chat") && (
+          <Link to="/admin/chat" className="button primary">
+            ไปที่แชท
+          </Link>
+        )}
+        {pages.slice(0, 4).map((item) => (
+          <Link key={item.to} to={"/admin/" + item.to} className="button secondary">
+            {item.label}
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+// Pages STAFF always had (StaffBackOffice); a role may still close them.
+const STAFF_CLASSIC = ["orders", "customers", "reviews", "chat"];
 function codeId(id: string) {
   return id.slice(0, 8).toUpperCase();
 }
@@ -205,6 +233,16 @@ export default function Admin() {
   const pairMode = features.credentialPair !== false && importKind === "pair";
   const tab = path.split("/")[2] ?? "";
   const sub = path.split("/").slice(2).join("/");
+  // Team members: which module this page belongs to, and whether their role opens it.
+  const staff = user?.role === "STAFF";
+  const pageModule =
+    tab === "chat" || (tab === "" && !canOpen(user, "dashboard")) ? "chat" : (activeItem(sub)?.item.module ?? null);
+  const staffWide = staff && !!pageModule && !STAFF_CLASSIC.includes(pageModule) && canOpen(user, pageModule);
+  // The overview carries the catalogue for the product editor and stock pages.
+  const needsData =
+    user?.role === "ADMIN" || (staff && ["dashboard", "products", "stock"].some((m) => canOpen(user, m)));
+  const visibleTabs = (items: string[][]) =>
+    staff ? items.filter(([key]) => canOpen(user, activeItem(key)?.item.module ?? "admin")) : items;
   const productGroup = productTabs.some(([key]) => key === tab);
   const orderGroup = orderTabs.some(([key]) => key === tab);
   const customerGroup = customerTabs.some(([key]) => key === tab);
@@ -286,11 +324,11 @@ export default function Admin() {
   }
   // Orders, stock and queue counts refresh the moment anything changes.
   useLive(["orders", "catalog", "customers"], () => {
-    if (user?.role === "ADMIN") void load();
+    if (needsData) void load();
   });
   useEffect(() => {
-    if (user?.role === "ADMIN") void load();
-  }, [user?.id]);
+    if (needsData) void load();
+  }, [user?.id, needsData]);
   useEffect(() => {
     setQuery("");
     setImporting(false);
@@ -365,21 +403,36 @@ export default function Admin() {
     toast("คัดลอกเป็นฉบับร่างแล้ว: " + result.name);
     go("/admin/products/" + result.id);
   }
-  if (user?.role === "STAFF")
+  if (staff && !staffWide) {
+    const allowed = sub === "settings/account" || (!!pageModule && canOpen(user, pageModule));
     return (
       <>
-        {orderGroup && (
+        {orderGroup && allowed && (
           <Subnav
             items={orderTabs.filter(([key]) => key !== "tax-invoices" && key !== "order-receipts")}
             current={tab}
           />
         )}
         <main className="reference-admin-main">
-          <StaffBackOffice tab={tab} sub={sub} detailId={detailId} />
+          {allowed ? <StaffBackOffice tab={tab} sub={sub} detailId={detailId} /> : <NoAccess />}
         </main>
       </>
     );
-  if (!user || user.role !== "ADMIN")
+  }
+  // Pages a role can open that do not need the catalogue.
+  if (staffWide && ["history", "reports", "categories", "coupons"].includes(tab))
+    return (
+      <>
+        {productGroup && <Subnav items={visibleTabs(productTabs)} current={tab} />}
+        <main className="reference-admin-main">
+          {sub === "history/purchases" && <PurchaseHistory />}
+          {tab === "reports" && <AdminReports />}
+          {tab === "categories" && <AdminCategories />}
+          {tab === "coupons" && <AdminCoupons id={productId} />}
+        </main>
+      </>
+    );
+  if (!user || (user.role !== "ADMIN" && !staffWide))
     return (
       <main className="reference-merchant-login">
         <div className="merchant-login-logo">AX</div>
@@ -456,7 +509,7 @@ export default function Admin() {
   );
   return (
     <>
-      {productGroup && <Subnav items={productTabs} current={tab} />}{" "}
+      {productGroup && <Subnav items={visibleTabs(productTabs)} current={tab} />}{" "}
       {orderGroup && <Subnav items={orderTabs} current={tab} />}{" "}
       {customerGroup && <Subnav items={customerTabs} current={tab} />}{" "}
       {financeGroup && <Subnav items={financeTabs} current={["top-ups", "ledger"].includes(tab) ? "payments" : tab} />}{" "}
@@ -1061,6 +1114,10 @@ export default function Admin() {
             <ReferenceSettings sub={sub} />
           ))}
         {tab === "team" && <AdminTeam />}
+        {tab === "permissions" && <AdminPermissions id={productId} />}
+        {sub === "history/purchases" && <PurchaseHistory />}
+        {sub === "history/payments" && <PaymentHistory />}
+        {sub === "history/audit" && <AdminAudit history />}
         {tab === "chat" && <AdminChat />}
         {tab === "rankings" && <BuyerRanking />}
         {tab === "guide" && (
@@ -1114,6 +1171,8 @@ export default function Admin() {
           "guide",
           "chat",
           "rankings",
+          "permissions",
+          "history",
         ].includes(tab) && (
           <section className="reference-admin-card editor-panel">
             <h1>

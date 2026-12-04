@@ -68,10 +68,9 @@ test("admin creates a product, prices it, opens it and imports codes", async ({
     page.getByRole("heading", { name: "ร้านค้า", exact: true }),
   ).toBeVisible();
 
-  await page
-    .locator(".reference-primary-nav")
-    .getByRole("link", { name: "สินค้า", exact: true })
-    .click();
+  // Back-office menu (AdminNav.tsx): จัดการ / แก้ไข › จัดการสินค้า.
+  await page.locator(".reference-primary-nav").getByRole("button", { name: /จัดการ \/ แก้ไข/ }).click();
+  await page.locator(".admin-nav-panel").getByRole("link", { name: /จัดการสินค้า/ }).click();
   await page.getByRole("link", { name: "เพิ่มสินค้า", exact: true }).click();
   await page.getByLabel("ชื่อสินค้า", { exact: true }).fill(productName);
   await page
@@ -118,7 +117,8 @@ test("admin creates a product, prices it, opens it and imports codes", async ({
   expect(await noHorizontalScroll(page)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 1000 });
 
-  await page.getByRole("link", { name: "ออเดอร์", exact: true }).click();
+  await page.locator(".reference-primary-nav").getByRole("button", { name: /จัดการ \/ แก้ไข/ }).click();
+  await page.locator(".admin-nav-panel").getByRole("link", { name: /จัดการออเดอร์/ }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "ดาวน์โหลด CSV" }).click();
   expect((await download).suggestedFilename()).toMatch(/\.csv$/);

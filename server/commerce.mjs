@@ -63,6 +63,7 @@ import { ensureOrderFulfillmentSearch } from "./orders-list.mjs";
 import { ensureNewsAbout } from "./ensure-admin-fr.mjs";
 import { createEmailSender } from "./email.mjs";
 import { createTurnstile } from "./turnstile.mjs";
+import { ensureStaffRoles } from "./staff-roles.mjs";
 export { ApiError } from "./domain.mjs";
 
 export function createCommerce(options = {}) {
@@ -151,6 +152,7 @@ export function createCommerce(options = {}) {
   ensureCheckouts(db);
   ensureUsageImages(db);
   ensureOrderFulfillmentSearch(db);
+  ensureStaffRoles(db);
   return createCommerceCore({ ...options, db, key });
 }
 export function openLocalCommerce({
