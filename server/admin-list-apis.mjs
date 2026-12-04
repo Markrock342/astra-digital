@@ -202,6 +202,13 @@ export function createAdminListApis({
       );
       params.push(...group);
     }
+    // Whole-list size for "หน้าที่ N • ทั้งหมด X รายการ"; first page only.
+    const total = cursorParts
+      ? undefined
+      : one(
+          `SELECT COUNT(*) AS n FROM (${ORDER_UNION})${where.length ? " WHERE " + where.join(" AND ") : ""}`,
+          ...params,
+        ).n;
     if (cursorParts) {
       const [created, id] = cursorParts;
       where.push("(created_at < ? OR (created_at = ? AND id < ?))");
@@ -266,7 +273,7 @@ export function createAdminListApis({
             page[page.length - 1].id,
           ])
         : null;
-    return counts ? { orders: page, nextCursor, counts } : { orders: page, nextCursor };
+    return counts ? { orders: page, nextCursor, counts, total } : { orders: page, nextCursor };
   }
 
   function loadAdminOrderRow(orderId) {
@@ -523,7 +530,18 @@ export function createAdminListApis({
     const spentExpr = `COALESCE((SELECT SUM(amount) FROM payments pay WHERE pay.user_id=u.id AND pay.status='SUCCEEDED'),0)`;
     const orderCountExpr = `(SELECT COUNT(*) FROM orders o WHERE o.user_id=u.id) + (SELECT COUNT(*) FROM reservations r WHERE r.user_id=u.id)`;
 
-    const where = ["u.role = 'CUSTOMER'"];
+    // จัดการผู้ใช้: customers by default; "team" = STAFF + ADMIN accounts, "all" = everyone.
+    const roleRaw =
+      query.role != null && String(query.role).trim() !== "" ? String(query.role).trim() : "CUSTOMER";
+    const roleSql = {
+      CUSTOMER: "u.role = 'CUSTOMER'",
+      STAFF: "u.role = 'STAFF'",
+      ADMIN: "u.role = 'ADMIN'",
+      team: "u.role IN ('STAFF','ADMIN')",
+      all: "u.role IN ('CUSTOMER','STAFF','ADMIN')",
+    }[roleRaw];
+    if (!roleSql) fail(400, "บทบาทไม่ถูกต้อง");
+    const where = [roleSql];
     const params = [];
     if (status) {
       where.push("COALESCE(u.status,'ACTIVE') = ?");
@@ -558,6 +576,9 @@ export function createAdminListApis({
       params.push(clean(query.tag, 1, 24, "แท็ก"));
     }
 
+    const total = cursorParts
+      ? undefined
+      : one(`SELECT COUNT(*) AS n FROM users u WHERE ${where.join(" AND ")}`, ...params).n;
     if (cursorParts) {
       const [cursorVal, cursorId] = cursorParts;
       if (sortRaw === "name") {
@@ -630,7 +651,7 @@ export function createAdminListApis({
             page[page.length - 1].id,
           ])
         : null;
-    return { customers: page, nextCursor };
+    return total === undefined ? { customers: page, nextCursor } : { customers: page, nextCursor, total };
   }
 
   function adminProducts(user, query = {}) {
@@ -705,6 +726,9 @@ export function createAdminListApis({
       where.push(`(${stockStatusExpr}) = ?`);
       params.push(stock);
     }
+    const total = cursorParts
+      ? undefined
+      : one(`SELECT COUNT(*) AS n FROM products p WHERE ${where.join(" AND ")}`, ...params).n;
     if (cursorParts) {
       const [cursorVal, cursorId] = cursorParts;
       if (sortRaw === "name") {
@@ -811,7 +835,7 @@ export function createAdminListApis({
             page[page.length - 1].id,
           ])
         : null;
-    return { products: page, nextCursor };
+    return total === undefined ? { products: page, nextCursor } : { products: page, nextCursor, total };
   }
 
   return {

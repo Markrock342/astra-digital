@@ -27,6 +27,8 @@ import { createReconApis } from "./finance-recon.mjs";
 import { createAdminCustomerApis } from "./admin-customers.mjs";
 import { withLive } from "./live.mjs";
 import { createTeamApis } from "./admin-team.mjs";
+import { createStaffRoleApis } from "./staff-roles.mjs";
+import { createAdminHistoryApis } from "./admin-history.mjs";
 import { createReportApis } from "./admin-reports.mjs";
 import {
   createAdminVariantStockApis,
@@ -319,6 +321,16 @@ export function createCommerceCore({
     assertEmailAllowed: (email) => fraud.assertCanRegister({ email }),
     publicBaseUrl,
   });
+  // Access roles for team members (staff-roles.mjs); gate wrappers resolve at call time.
+  const staffRoleApis = createStaffRoleApis({
+    one,
+    all,
+    run,
+    tx: (fn) => tx(fn),
+    fail,
+    clean: (...args) => clean(...args),
+    requireAdmin: (user) => requireAdmin(user),
+  });
   const publicUser = (user) =>
     user
       ? {
@@ -326,6 +338,10 @@ export function createCommerceCore({
           email: user.email,
           name: user.name,
           role: user.role,
+          // Team members: what the back-office menus may show (the server still checks).
+          ...(user.role === "STAFF"
+            ? { permissions: staffRoleApis.permissionsFor(user), staffRole: staffRoleApis.roleNameFor(user) }
+            : {}),
           // S4: one balance formula (signed net over wallet rows), see money.mjs.
           balance: one(walletBalanceSql, user.id).value,
           avatarUrl: user.avatar_key ? "/api/files/" + user.avatar_key : null,
@@ -2465,7 +2481,8 @@ export function createCommerceCore({
     requireAdmin(user);
     return {
       // FR-F10: one formula — payments SUCCEEDED minus REFUND ledger (0 until refunds ship).
-      revenue: salesRevenueSatang(),
+      // A team member let in only for the catalogue (staff-roles.mjs) gets no money.
+      revenue: user.staffNoMoney ? null : salesRevenueSatang(),
       orderCount: one(
         "SELECT (SELECT COUNT(*) FROM orders)+(SELECT COUNT(*) FROM reservations) AS n",
       ).n,
@@ -3369,11 +3386,21 @@ export function createCommerceCore({
     history: orderHistory,
   });
   const { adminOrders, adminRevealOrderCredentials } = listApis;
+  // ประวัติการซื้อสินค้า (admin-history.mjs): sold units, no secrets.
+  const historyApis = createAdminHistoryApis({ requireAdmin, all, one, fail, clean, bangkokDayRange });
   /** Customer list + each row's tags (the ?tag= filter is applied in admin-list-apis.mjs). */
   function adminCustomers(user, query) {
     const page = listApis.adminCustomers(user, query);
     const tags = pricing.tagsFor(page.customers.map((c) => c.id));
-    return { ...page, customers: page.customers.map((c) => ({ ...c, tags: tags[c.id] ?? [] })) };
+    const roles = staffRoleApis.staffRoleNames(page.customers.filter((c) => c.role === "STAFF").map((c) => c.id));
+    return {
+      ...page,
+      customers: page.customers.map((c) => ({
+        ...c,
+        tags: tags[c.id] ?? [],
+        ...(roles.has(c.id) ? { staffRole: roles.get(c.id).name } : {}),
+      })),
+    };
   }
   // NFR-3: team members handle orders but never see money movement (payment rows,
   // provider refs, refunds, fees). Admins get the full record.
@@ -3520,8 +3547,10 @@ export function createCommerceCore({
       ...members.map((m) => m.id),
     );
     const byId = new Map(keys.map((r) => [r.id, r.avatar_key]));
+    const roles = staffRoleApis.staffRoleNames(members.filter((m) => m.role === "STAFF").map((m) => m.id));
     return members.map((m) => ({
       ...m,
+      ...(roles.has(m.id) ? { staffRole: roles.get(m.id).name, staffRoleId: roles.get(m.id).id } : {}),
       avatarUrl: byId.get(m.id) ? "/api/files/" + byId.get(m.id) : null,
     }));
   }
@@ -3974,6 +4003,14 @@ export function createCommerceCore({
     totpDisable: auth.totpDisable,
     team,
     saveStaff,
+    // Access roles (staff-roles.mjs).
+    applyStaffAccess: staffRoleApis.applyStaffAccess,
+    adminPurchaseHistory: historyApis.adminPurchaseHistory,
+    staffRoles: staffRoleApis.staffRoles,
+    staffRole: staffRoleApis.staffRole,
+    saveStaffRole: staffRoleApis.saveStaffRole,
+    deleteStaffRole: staffRoleApis.deleteStaffRole,
+    assignStaffRole: staffRoleApis.assignStaffRole,
     setMemberRole,
     setStaffActive,
     assignChatThread,
