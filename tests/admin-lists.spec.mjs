@@ -65,7 +65,7 @@ test("admin switches a product to preorder from the form and filters by type", a
   await as(page, adminToken);
   await page.goto(base + "/admin/products/stream-plus");
   await page.getByText("พรีออเดอร์", { exact: true }).click();
-  await page.getByRole("button", { name: /บันทึก/ }).first().click();
+  await page.locator("main").getByRole("button", { name: /บันทึก/ }).first().click();
   await expect(page.getByText("บันทึกสินค้าแล้ว")).toBeVisible();
   const saved = service.adminProducts(service.session(adminToken), { q: "DISNEY" }).products[0];
   expect(saved.preorder).toBe(true);
@@ -78,7 +78,7 @@ test("admin switches a product to preorder from the form and filters by type", a
   // Back to ready stock so the rest of the suite is unaffected.
   await page.goto(base + "/admin/products/stream-plus");
   await page.getByText("พร้อมส่ง", { exact: true }).click();
-  await page.getByRole("button", { name: /บันทึก/ }).first().click();
+  await page.locator("main").getByRole("button", { name: /บันทึก/ }).first().click();
   await expect(page.getByText("บันทึกสินค้าแล้ว")).toBeVisible();
 });
 
@@ -341,7 +341,8 @@ test("product images UI resizes to webp and sends raw bytes (upload API mocked u
 test("admin adds another admin, grants and removes admin rights with a confirm step", async ({ page, browser }) => {
   await as(page, adminToken);
   await page.goto(base + "/admin");
-  await page.getByRole("link", { name: "ทีมงาน", exact: true }).click();
+  await page.locator(".reference-primary-nav").getByRole("button", { name: /จัดการ \/ แก้ไข/ }).click();
+  await page.locator(".admin-nav-panel").getByRole("link", { name: /จัดการทีมงาน/ }).click();
   await expect(page).toHaveURL(/\/admin\/team$/);
   await expect(page.getByText("เจ้าของร้าน")).toBeVisible();
   await page.getByLabel("ชื่อ", { exact: true }).fill("แอดมินสำรอง");

@@ -174,7 +174,7 @@ test("admin sends an announcement to buyers of one product; only that customer's
   await as(page.context(), adminToken);
   await page.goto(base + "/admin/broadcasts");
   await expect(page.getByRole("navigation", { name: "เมนูย่อย" }).getByRole("link", { name: "ประกาศถึงลูกค้า" })).toHaveClass(/active/);
-  await expect(page.locator(".reference-primary-nav").getByRole("link", { name: "ลูกค้า" })).toHaveClass(/active/);
+  await expect(page.locator(".reference-primary-nav").getByRole("button", { name: /จัดการ \/ แก้ไข/ })).toHaveClass(/active/);
   await expect(page.getByRole("heading", { name: "ประกาศถึงลูกค้า", level: 1 })).toBeVisible();
   const everyone = service.broadcastPreview(admin, { audience: "all" }).count;
   await expect(page.getByTestId("broadcast-count")).toHaveText(String(everyone));

@@ -30,6 +30,7 @@ import { api } from "./api";
 import { NotificationBell } from "./Ops";
 import { useLiveStatus } from "./live";
 import { ShopMark } from "./AdminLogo";
+import { AdminNav, NAV_GROUPS, canOpen } from "./AdminNav";
 
 function LiveDot() {
   const on = useLiveStatus();
@@ -39,31 +40,13 @@ function LiveDot() {
     </span>
   );
 }
-const nav = [
-  ["", "ภาพรวม", LayoutDashboard],
-  ["reports", "รายงาน", BarChart3],
-  ["products", "สินค้า", Package],
-  ["orders", "ออเดอร์", Receipt],
-  ["chat", "แชท", MessageCircle],
-  ["payments", "การเงิน", Wallet],
-  ["customers", "ลูกค้า", Users],
-  ["team", "ทีมงาน", ShieldCheck],
-  ["settings", "ตั้งค่า", Settings],
-] as const;
-// Team members reply to reviews (สินค้า › รีวิว for the admin); they have no products menu.
-const staffReviews = ["reviews", "รีวิว", Star] as const;
 export function MerchantHeader() {
   const { user, path, go, refresh, overview } = useStore();
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState(false);
   const [term, setTerm] = useState("");
-  const tab = path.split("/")[2] ?? "";
   const staff = path.startsWith("/admin") && user?.role === "STAFF";
   const admin = (path.startsWith("/admin") && user?.role === "ADMIN") || staff;
-  // Team members only see the operations menus.
-  const navItems = staff
-    ? [...nav.filter(([key]) => ["orders", "chat", "customers"].includes(key)), staffReviews]
-    : nav;
   useDialog(search, ".merchant-command-dialog", () => setSearch(false));
   const shop = overview?.shop?.shopName || "ร้านค้า";
   useEffect(() => {
@@ -150,40 +133,7 @@ export function MerchantHeader() {
           </div>
         </div>
       </header>
-      {admin && (
-        <nav className="reference-primary-nav" aria-label="จัดการร้านค้า">
-          {navItems.map(([key, label, Icon]) => {
-            const active =
-              key === ""
-                ? tab === "" || tab === "rankings"
-                : key === "products"
-                  ? [
-                      "products",
-                      "inventory",
-                      "categories",
-                      "coupons",
-                      ...(staff ? [] : ["reviews"]),
-                    ].includes(tab)
-                  : key === "orders"
-                    ? ["orders", "preorders", "fulfilment"].includes(tab)
-                    : key === "payments"
-                      ? ["payments", "ledger", "top-ups", "daily-close", "reconcile", "withdrawals"].includes(tab)
-                      : key === "customers"
-                        ? ["customers", "broadcasts", "fraud"].includes(tab)
-                        : key === tab;
-            return (
-              <Link
-                key={key}
-                to={"/admin" + (key ? "/" + key : "")}
-                className={active ? "active" : ""}
-              >
-                <Icon size={19} />
-                {label}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
+      {admin && <AdminNav user={user} path={path} />}
       {search && (
         <div
           className="reference-modal-backdrop"
@@ -213,15 +163,17 @@ export function MerchantHeader() {
               </button>
             </label>
             <div>
-              {nav
-                .filter(([, label]) => label.includes(term))
-                .map(([key, label, Icon]) => (
-                  <Link key={key} to={"/admin" + (key ? "/" + key : "")}>
-                    <Icon size={17} />
-                    {label}
-                    <ArrowRight size={15} />
-                  </Link>
-                ))}
+              {NAV_GROUPS.flatMap((group) =>
+                group.items
+                  .filter((item) => canOpen(user, item.module) && (item.label + item.hint).includes(term))
+                  .map((item) => (
+                    <Link key={item.to} to={"/admin" + (item.to ? "/" + item.to : "")}>
+                      <group.Icon size={17} />
+                      {item.label}
+                      <ArrowRight size={15} />
+                    </Link>
+                  )),
+              )}
             </div>
           </section>
         </div>
