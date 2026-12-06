@@ -111,7 +111,8 @@ test("copy mode copies the picked orders' accounts", async ({ page }) => {
   // The click starts an API request and asynchronous clipboard write; wait for completion.
   await expect(page.getByText("คัดลอก 3 บรรทัดแล้ว", { exact: true })).toBeVisible();
   const text = await page.evaluate(() => navigator.clipboard.readText());
-  const lines = text.split("\n");
+  // Clipboard on Windows may use CRLF; trim so exact-line asserts stay stable.
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   expect(lines).toHaveLength(3);
   expect(lines).toContain("tune@music.test | Tune-pass");
   expect(lines.filter((l) => /^list-\d+@stream\.test \| Pw-\d+$/.test(l))).toHaveLength(2);
