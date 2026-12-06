@@ -2871,3 +2871,457 @@ a.reference-bestseller {
 .customer-email-verify .email-verified-badge + small {
   flex-basis: auto;
 }
+
+/* ------------------------------------------------------------------ Back-office menu
+   Three groups (หน้าแรก / จัดการ / ประวัติ) + direct chat link (AdminNav.tsx). */
+.merchant-shell .admin-group-nav {
+  position: relative;
+  overflow: visible;
+  gap: 6px;
+  z-index: 30;
+}
+.admin-nav-group {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+.admin-nav-trigger,
+.merchant-shell .admin-group-nav a.admin-nav-direct {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.admin-nav-trigger:hover,
+.admin-nav-group.open .admin-nav-trigger,
+.merchant-shell .admin-group-nav a.admin-nav-direct:hover {
+  background: #f1f3f7;
+  color: var(--text);
+}
+.merchant-shell .admin-nav-trigger.active,
+.merchant-shell .admin-group-nav a.admin-nav-direct.active {
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+.merchant-shell .admin-group-nav a.admin-nav-direct.active:after {
+  display: none;
+}
+.admin-nav-caret {
+  transition: transform 0.15s;
+}
+.admin-nav-group.open .admin-nav-caret {
+  transform: rotate(180deg);
+}
+.admin-nav-short {
+  display: none;
+}
+.admin-nav-panel {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  min-width: 300px;
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px #10182824;
+}
+.admin-nav-panel.wide {
+  grid-template-columns: repeat(2, minmax(240px, 1fr));
+  min-width: 560px;
+}
+.merchant-shell .admin-group-nav .admin-nav-panel a.admin-nav-item {
+  display: grid;
+  gap: 2px;
+  height: auto;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--text);
+  white-space: normal;
+}
+.merchant-shell .admin-group-nav .admin-nav-panel a.admin-nav-item:hover,
+.merchant-shell .admin-group-nav .admin-nav-panel a.admin-nav-item:focus-visible {
+  background: #f5f6f8;
+}
+.merchant-shell .admin-group-nav .admin-nav-panel a.admin-nav-item.active {
+  background: var(--brand-soft);
+}
+.merchant-shell .admin-group-nav .admin-nav-panel a.admin-nav-item.active strong {
+  color: var(--brand);
+}
+.merchant-shell .admin-group-nav .admin-nav-panel a.admin-nav-item:after {
+  display: none;
+}
+.admin-nav-item strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.admin-nav-item small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+@media (max-width: 760px) {
+  .merchant-shell .admin-group-nav {
+    gap: 2px;
+    padding: 0 8px;
+  }
+  .admin-nav-group {
+    position: static;
+  }
+  .admin-nav-long {
+    display: none;
+  }
+  .admin-nav-short {
+    display: inline;
+  }
+  .admin-nav-trigger,
+  .merchant-shell .admin-group-nav a.admin-nav-direct {
+    padding: 0 9px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .merchant-shell .admin-group-nav svg {
+    display: inline-block;
+    width: 15px;
+    height: 15px;
+  }
+  .admin-nav-panel,
+  .admin-nav-panel.wide {
+    left: 8px;
+    right: 8px;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    max-height: calc(100dvh - 130px);
+    overflow-y: auto;
+  }
+}
+
+/* ------------------------------------------------------------------ List pages (AdminTable.tsx) */
+.admin-page-label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+}
+.admin-list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: -8px 0 12px;
+}
+.admin-tool-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.admin-tool-button:hover {
+  background: #f8f9fb;
+}
+.admin-page-size select {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.admin-column-toggle {
+  position: relative;
+}
+.admin-column-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  display: grid;
+  gap: 4px;
+  min-width: 200px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px #10182820;
+}
+.admin-column-menu label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  min-height: 30px;
+}
+.admin-pager {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: #5d5f69;
+}
+.admin-pager .icon-button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (max-width: 600px) {
+  .admin-list-tools {
+    justify-content: flex-start;
+    margin-top: 0;
+  }
+}
+.admin-state-pill,
+.admin-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.admin-state-pill:before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.admin-state-pill.on {
+  color: #15803d;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+.admin-state-pill.off {
+  color: #64748b;
+  background: #f8fafc;
+}
+.admin-role-pill.role-admin {
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-color: #c7d0ff;
+}
+.admin-role-pill.role-staff {
+  color: #7c3aed;
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+}
+.admin-row-actions-col {
+  width: 1%;
+}
+.admin-table-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.merchant-shell .admin-icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+  vertical-align: middle;
+}
+.merchant-shell .admin-icon-action:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.merchant-shell .admin-icon-action.danger:hover {
+  border-color: #dc2626;
+  color: #dc2626;
+}
+
+/* ------------------------------------------------------------------ Access roles (AdminPermissions.tsx) */
+.permission-summary {
+  display: block;
+  max-width: 520px;
+}
+.permission-note {
+  margin-top: 12px;
+}
+.permission-owner-row td {
+  color: var(--muted);
+}
+.permission-editor {
+  max-width: 760px;
+  margin: 0 auto;
+}
+.permission-editor-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.permission-editor-head h1 {
+  font-size: 20px;
+}
+.permission-card {
+  padding: 20px;
+  display: grid;
+  gap: 12px;
+}
+.permission-card h2 {
+  font-size: 15px;
+  margin-top: 8px;
+}
+.permission-groups {
+  display: grid;
+  gap: 10px;
+}
+.permission-group {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.permission-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.permission-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 14px;
+}
+.permission-line.sub {
+  padding-left: 4px;
+  color: #3f4350;
+}
+.permission-line input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--brand);
+}
+.permission-hint {
+  color: var(--muted);
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-left: 25px;
+}
+.permission-money {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #b45309;
+}
+.permission-badge {
+  display: inline-flex;
+  padding: 1px 8px;
+  border-radius: 6px;
+  border: 1px solid;
+  font-size: 12px;
+  font-weight: 600;
+}
+.permission-badge.access {
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-color: #c7d0ff;
+}
+.permission-badge.create {
+  color: #15803d;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+.permission-badge.read {
+  color: #0369a1;
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+.permission-badge.update {
+  color: #b45309;
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+.permission-badge.delete {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+.permission-all {
+  font-size: 12px;
+}
+.staff-role-picker {
+  display: block;
+  margin-top: 6px;
+}
+.staff-role-picker select {
+  max-width: 260px;
+  height: 32px;
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 8px;
+  background: #fff;
+}
+.history-product {
+  display: block;
+  font-weight: 600;
+}
+.admin-view-button {
+  height: 32px;
+  font-size: 13px;
+}
+.no-access-links {
+  flex-wrap: wrap;
+}
+@media (max-width: 600px) {
+  .permission-editor-head {
+    grid-template-columns: auto 1fr;
+  }
+  .permission-editor-head > button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .permission-card {
+    padding: 14px;
+  }
+}
+/* จัดการผู้ใช้: email sits under the name (a wider .reference-table rule made it inline). */
+.admin-list-table .merchant-customer-cell small {
+  display: block;
+}

@@ -90,6 +90,7 @@ import uploadsSchema from "../server/migrations/008_uploads.sql";
 import inventoryCost from "../server/migrations/009_inventory_cost.sql";
 import inventoryExpires from "../server/migrations/010_inventory_expires.sql";
 import perfIndexes from "../server/migrations/011_perf_indexes.sql";
+import { ensureStaffRoles } from "../server/staff-roles.mjs";
 export class Commerce extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -186,6 +187,7 @@ export class Commerce extends DurableObject {
       ensureCheckouts(db);
       ensureUsageImages(db);
       ensureOrderFulfillmentSearch(db);
+      ensureStaffRoles(db);
     });
     this.db = db;
     const adminPassword =

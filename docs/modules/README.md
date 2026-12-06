@@ -9,3 +9,4 @@
 | NOTT backend inventory | [nott-backend-inventory.md](nott-backend-inventory.md) |
 | NOTT Gap Map | [nott-gap-map.md](nott-gap-map.md) |
 | Catalog API contract | [api-contract-catalog.md](api-contract-catalog.md) |
+| หลังบ้านแบบ thewestern (เมนู · ชุดตาราง · สิทธิ์ทีมงาน · ประวัติ) | [admin-backoffice-western.md](admin-backoffice-western.md) |

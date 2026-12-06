@@ -31,7 +31,8 @@ import {
   MailCheck,
   MailWarning,
 } from "lucide-react";
-import { useLive, type LiveTopic } from "./live";
+import { useLive } from "./live";
+import { ListTools, PageHeading, Pager, listQuery as query, useColumns, useCursorList, type Filters } from "./AdminTable";
 import { confirmDialog, promptDialog } from "./dialogs";
 import { AdminChat as AdminChatLazy, BuyerRankingCard as BuyerRankingInline } from "./Ops";
 import { Art, ErrorMessage, Link, Status, ledgerTypeText, useStore } from "./App";
@@ -78,61 +79,7 @@ import {
   type CustomerTag,
 } from "./AdminPricing";
 
-type Filters = Record<string, string>;
-
-const query = (filters: Filters, cursor?: string | null) => {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
-  if (cursor) params.set("cursor", cursor);
-  const text = params.toString();
-  return text ? "?" + text : "";
-};
-
-/** Cursor list that refetches when filters change (search is debounced). */
-function useCursorList<T>(path: string, key: string, filters: Filters, topics: LiveTopic[] = []) {
-  const [tick, setTick] = useState(0);
-  useLive(topics, () => setTick((n) => n + 1));
-  const [rows, setRows] = useState<T[] | null>(null);
-  const [next, setNext] = useState<string | null>(null);
-  const [meta, setMeta] = useState<Record<string, unknown> | null>(null);
-  const [error, setError] = useState("");
-  const [loadingMore, setLoadingMore] = useState(false);
-  const serial = JSON.stringify(filters);
-  const request = useRef(0);
-  useEffect(() => {
-    const id = ++request.current;
-    const timer = setTimeout(async () => {
-      try {
-        const data = await api<Record<string, unknown>>(path + query(filters));
-        if (id !== request.current) return;
-        setRows(data[key] as T[]);
-        setNext((data.nextCursor as string) ?? null);
-        setMeta(data);
-        setError("");
-      } catch (e) {
-        if (id === request.current) setError((e as Error).message);
-      }
-    }, 250);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, serial, tick]);
-  async function more() {
-    if (!next) return;
-    setLoadingMore(true);
-    try {
-      const data = await api<Record<string, unknown>>(path + query(filters, next));
-      setRows((current) => [...(current ?? []), ...(data[key] as T[])]);
-      setNext((data.nextCursor as string) ?? null);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setLoadingMore(false);
-    }
-  }
-  return { rows, next, error, more, loadingMore, meta, reload: () => setTick((n) => n + 1) };
-}
-
-function FilterBar({
+export function FilterBar({
   search,
   placeholder,
   onSearch,
@@ -169,7 +116,7 @@ function FilterBar({
   );
 }
 
-function Select({
+export function Select({
   label,
   value,
   onChange,
@@ -194,7 +141,7 @@ function Select({
   );
 }
 
-function DateRange({
+export function DateRange({
   from,
   to,
   onChange,
@@ -224,23 +171,10 @@ function DateRange({
   );
 }
 
-function MoreRow({ next, more, loading, count }: { next: string | null; more: () => void; loading: boolean; count: number }) {
-  return (
-    <div className="admin-list-footer">
-      <span>แสดง {count} รายการ</span>
-      {next && (
-        <button type="button" className="button secondary" onClick={more} disabled={loading}>
-          {loading ? "กำลังโหลด…" : "โหลดเพิ่ม"}
-        </button>
-      )}
-    </div>
-  );
-}
-
-const shortId = (id: string) => "#" + id.slice(0, 8).toUpperCase();
+export const shortId = (id: string) => "#" + id.slice(0, 8).toUpperCase();
 
 /** CSV with a BOM for Excel; cells starting with = + - @ are quoted as text. */
-function downloadCsv(name: string, rows: unknown[][]) {
+export function downloadCsv(name: string, rows: unknown[][]) {
   const cell = (v: unknown) => {
     let text = String(v ?? "");
     if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
@@ -277,6 +211,13 @@ type OrderRow = {
 };
 
 const emptyOrderFilters = { q: "", type: "", from: "", to: "" };
+const ORDER_COLUMNS = [
+  { key: "order", label: "ออเดอร์", required: true },
+  { key: "customer", label: "ลูกค้า" },
+  { key: "status", label: "สถานะ" },
+  { key: "total", label: "ยอดรวม" },
+  { key: "date", label: "วันที่" },
+];
 const ORDER_LIST_QUERY = "astra-admin-orders-query";
 
 /** Tab + filters live in the URL so reload and back keep them. */
@@ -328,6 +269,8 @@ export function AdminOrders() {
   const [exporting, setExporting] = useState(false);
   const serverFilters: Filters = { ...filters, group: tab === "all" ? "" : tab };
   const list = useCursorList<OrderRow>("/admin/orders", "orders", { ...serverFilters, limit: "50" }, ["orders"]);
+  const columns = useColumns("orders", ORDER_COLUMNS);
+  const { show } = columns;
   const counts = (list.meta?.counts as OrderCounts | undefined) ?? null;
   // Bulk selection (OrderBulk.tsx): resets whenever the tab or a filter changes.
   const selection = useOrderSelection(JSON.stringify(serverFilters));
@@ -369,24 +312,22 @@ export function AdminOrders() {
   }
   return (
     <>
-      <div className="reference-admin-heading">
-        <div>
-          <h1>ออเดอร์</h1>
-          <p>ออเดอร์พร้อมส่งและคิวพรีออเดอร์ทั้งหมด กรองจากเซิร์ฟเวอร์ เวลาเป็นเวลาไทย</p>
-        </div>
-        <span className="reference-heading-actions">
-          <button className="button secondary" onClick={exportCsv} disabled={exporting}>
-            <Download size={15} />
-            {exporting ? "กำลังเตรียมไฟล์…" : "ดาวน์โหลด CSV"}
-          </button>
-          {!staff && (
-            <Link to="/admin/orders/new" className="button primary">
-              <Plus size={15} />
-              สร้างออเดอร์
-            </Link>
-          )}
-        </span>
-      </div>
+      <PageHeading
+        label="จัดการ / แก้ไข"
+        title="จัดการออเดอร์"
+        description="ออเดอร์พร้อมส่งและคิวพรีออเดอร์ทั้งหมด กรองจากเซิร์ฟเวอร์ เวลาเป็นเวลาไทย"
+      >
+        <button className="button secondary" onClick={exportCsv} disabled={exporting}>
+          <Download size={15} />
+          {exporting ? "กำลังเตรียมไฟล์…" : "ดาวน์โหลด CSV"}
+        </button>
+        {!staff && (
+          <Link to="/admin/orders/new" className="button primary">
+            <Plus size={15} />
+            สร้างออเดอร์
+          </Link>
+        )}
+      </PageHeading>
       <FilterBar
         search={filters.q}
         placeholder="ค้นเลขออเดอร์ ลูกค้า หรือสินค้า"
@@ -407,6 +348,12 @@ export function AdminOrders() {
         <DateRange from={filters.from} to={filters.to} onChange={(from, to) => set({ from, to })} />
       </FilterBar>
       <OrderStatusTabs value={tab} counts={counts} staff={staff} onChange={setTab} />
+      <ListTools list={list} columns={columns}>
+        <button type="button" className="admin-tool-button" onClick={list.reload}>
+          <RotateCcw size={15} aria-hidden="true" />
+          รีเฟรช
+        </button>
+      </ListTools>
       {pickedCount > 0 && (
         <OrderBulkBar
           count={pickedCount}
@@ -467,10 +414,10 @@ export function AdminOrders() {
                 />
               </th>
               <th>ออเดอร์</th>
-              <th>ลูกค้า</th>
-              <th>สถานะ</th>
-              <th className="num">ยอดรวม</th>
-              <th>วันที่</th>
+              {show("customer") && <th>ลูกค้า</th>}
+              {show("status") && <th>สถานะ</th>}
+              {show("total") && <th className="num">ยอดรวม</th>}
+              {show("date") && <th>วันที่</th>}
             </tr>
           </thead>
           <tbody>
@@ -506,15 +453,19 @@ export function AdminOrders() {
                     {o.createdByAdmin && <ManualOrderBadge method={o.paymentMethodLabel} />}
                   </small>
                 </td>
-                <td>
-                  {o.customer}
-                  <small>{o.customer_email}</small>
-                </td>
-                <td>
-                  <Status status={o.fulfil === "waiting" ? "WAITING" : o.status} />
-                </td>
-                <td className="num">{money(o.total)}</td>
-                <td className="nowrap">{dateTime(o.created_at)}</td>
+                {show("customer") && (
+                  <td>
+                    {o.customer}
+                    <small>{o.customer_email}</small>
+                  </td>
+                )}
+                {show("status") && (
+                  <td>
+                    <Status status={o.fulfil === "waiting" ? "WAITING" : o.status} />
+                  </td>
+                )}
+                {show("total") && <td className="num">{money(o.total)}</td>}
+                {show("date") && <td className="nowrap">{dateTime(o.created_at)}</td>}
               </tr>
             ))}
           </tbody>
@@ -530,7 +481,7 @@ export function AdminOrders() {
           </p>
         )}
       </div>
-      {list.rows && <MoreRow next={list.next} more={list.more} loading={list.loadingMore} count={list.rows.length} />}
+      <Pager list={list} />
     </>
   );
 }
@@ -1212,7 +1163,20 @@ type CustomerRow = {
   spentSatang?: number;
   orderCount: number;
   tags?: CustomerTag[];
+  role?: "CUSTOMER" | "STAFF" | "ADMIN";
+  /** Team member's access role name (staff_roles). */
+  staffRole?: string | null;
 };
+
+const userRoleText: Record<string, string> = { CUSTOMER: "ลูกค้า", STAFF: "ทีมงาน", ADMIN: "เจ้าของร้าน (แอดมิน)" };
+const CUSTOMER_COLUMNS = [
+  { key: "name", label: "ผู้ใช้", required: true },
+  { key: "role", label: "บทบาท" },
+  { key: "status", label: "สถานะ" },
+  { key: "orders", label: "ออเดอร์" },
+  { key: "spent", label: "ยอดซื้อสะสม" },
+  { key: "created", label: "สมัครเมื่อ" },
+];
 
 const statusText: Record<string, string> = { ACTIVE: "ปกติ", SUSPENDED: "ระงับ", BANNED: "แบน" };
 const CustomerStatus = ({ status }: { status: string }) => (
@@ -1225,13 +1189,17 @@ const EmailVerifiedBadge = ({ at }: { at: string | null }) => (
     {at ? "ยืนยันอีเมลแล้ว" : "ยังไม่ยืนยันอีเมล"}
   </span>
 );
-const emptyCustomerFilters = { q: "", status: "", hasOrders: "", tag: "", sort: "created_at", from: "", to: "" };
+const emptyCustomerFilters = { q: "", role: "", status: "", hasOrders: "", tag: "", sort: "created_at", from: "", to: "" };
 
 export function AdminCustomers() {
   const { go, user } = useStore();
   const admin = user?.role === "ADMIN";
   const [filters, setFilters] = useState<Filters>(emptyCustomerFilters);
-  const list = useCursorList<CustomerRow>("/admin/customers", "customers", { ...filters, limit: "50" }, ["customers", "orders"]);
+  const list = useCursorList<CustomerRow>("/admin/customers", "customers", { ...filters, limit: "50" }, ["customers", "orders", "team"]);
+  const columns = useColumns("customers", CUSTOMER_COLUMNS);
+  const { show } = columns;
+  // Team accounts open the team page; customers open their own page.
+  const open = (c: CustomerRow) => (!c.role || c.role === "CUSTOMER" ? "/admin/customers/" + c.id : "/admin/team");
   const set = (patch: Filters) => setFilters((f) => ({ ...f, ...patch }));
   const active = Object.entries(filters).some(([k, v]) => v && !(k === "sort" && v === "created_at"));
   const [exporting, setExporting] = useState(false);
@@ -1249,11 +1217,12 @@ export function AdminCustomers() {
         cursor = page.nextCursor;
       } while (cursor && rows.length < 20000);
       downloadCsv("customers.csv", [
-        ["ชื่อ", "อีเมล", "เบอร์โทร", "สถานะ", "แท็ก", "ออเดอร์", ...(admin ? ["ยอดซื้อสะสม (บาท)"] : []), "สมัครเมื่อ"],
+        ["ชื่อ", "อีเมล", "เบอร์โทร", "บทบาท", "สถานะ", "แท็ก", "ออเดอร์", ...(admin ? ["ยอดซื้อสะสม (บาท)"] : []), "สมัครเมื่อ"],
         ...rows.map((c) => [
           c.name,
           c.email,
           c.phone ?? "",
+          (userRoleText[c.role ?? "CUSTOMER"] ?? c.role) + (c.staffRole ? " · " + c.staffRole : ""),
           statusText[c.status] ?? c.status,
           (c.tags ?? []).map((x) => x.tag).join(", "),
           c.orderCount,
@@ -1267,16 +1236,16 @@ export function AdminCustomers() {
   }
   return (
     <>
-      <div className="reference-admin-heading">
-        <div>
-          <h1>ลูกค้า</h1>
-          <p>กดที่ลูกค้าเพื่อดูยอดเงิน ออเดอร์ แก้ข้อมูล หรือระงับบัญชี</p>
-        </div>
+      <PageHeading
+        label="จัดการ / แก้ไข"
+        title="จัดการผู้ใช้"
+        description="กดที่ลูกค้าเพื่อดูยอดเงิน ออเดอร์ แก้ข้อมูล หรือระงับบัญชี · บัญชีทีมงานจัดการที่หน้าทีมงาน"
+      >
         <button className="button secondary" onClick={exportCsv} disabled={exporting}>
           <Download size={15} />
           {exporting ? "กำลังเตรียมไฟล์…" : "ดาวน์โหลด CSV"}
         </button>
-      </div>
+      </PageHeading>
       <FilterBar
         search={filters.q}
         placeholder="ค้นชื่อ อีเมล หรือชื่อผู้ใช้"
@@ -1284,6 +1253,16 @@ export function AdminCustomers() {
         onReset={() => setFilters(emptyCustomerFilters)}
         active={active}
       >
+        <Select
+          label="บทบาท"
+          value={filters.role}
+          onChange={(role) => set({ role })}
+          options={[
+            ["", "ลูกค้า"],
+            ["team", "ทีมงานและแอดมิน"],
+            ["all", "ผู้ใช้ทั้งหมด"],
+          ]}
+        />
         <Select
           label="สถานะบัญชี"
           value={filters.status}
@@ -1329,37 +1308,49 @@ export function AdminCustomers() {
         />
         <DateRange from={filters.from} to={filters.to} onChange={(from, to) => set({ from, to })} />
       </FilterBar>
+      <ListTools list={list} columns={columns} />
       <ErrorMessage message={list.error} />
       <div className="table-scroll reference-table admin-list-table">
         <table>
           <thead>
             <tr>
               <th>ลูกค้า</th>
-              <th>สถานะ</th>
-              <th className="num">ออเดอร์</th>
-              {admin && <th className="num">ยอดซื้อสะสม</th>}
-              <th>สมัครเมื่อ</th>
+              {show("role") && <th>บทบาท</th>}
+              {show("status") && <th>สถานะ</th>}
+              {show("orders") && <th className="num">ออเดอร์</th>}
+              {admin && show("spent") && <th className="num">ยอดซื้อสะสม</th>}
+              {show("created") && <th>สมัครเมื่อ</th>}
             </tr>
           </thead>
           <tbody>
             {list.rows?.map((c) => (
-              <tr key={c.id} className="admin-row-link" onClick={() => go("/admin/customers/" + c.id)}>
+              <tr key={c.id} className="admin-row-link" onClick={() => go(open(c))}>
                 <td>
                   <div className="merchant-customer-cell">
                     <span className="avatar">{c.name.slice(0, 2)}</span>
                     <span>
-                      <Link to={"/admin/customers/" + c.id}>{c.name}</Link>
+                      <Link to={open(c)}>{c.name}</Link>
                       <small>{c.email.endsWith(".local") ? "—" : c.email}</small>
                       <CustomerTagChips tags={c.tags} />
                     </span>
                   </div>
                 </td>
-                <td>
-                  <CustomerStatus status={c.status} />
-                </td>
-                <td className="num">{c.orderCount}</td>
-                {admin && <td className="num">{money(c.spentSatang ?? 0)}</td>}
-                <td className="nowrap">{dateTime(c.created_at)}</td>
+                {show("role") && (
+                  <td>
+                    <span className={"admin-role-pill role-" + (c.role ?? "CUSTOMER").toLowerCase()}>
+                      {userRoleText[c.role ?? "CUSTOMER"] ?? c.role}
+                    </span>
+                    {c.staffRole && <small>{c.staffRole}</small>}
+                  </td>
+                )}
+                {show("status") && (
+                  <td>
+                    <CustomerStatus status={c.status} />
+                  </td>
+                )}
+                {show("orders") && <td className="num">{c.orderCount}</td>}
+                {admin && show("spent") && <td className="num">{money(c.spentSatang ?? 0)}</td>}
+                {show("created") && <td className="nowrap">{dateTime(c.created_at)}</td>}
               </tr>
             ))}
           </tbody>
@@ -1369,7 +1360,7 @@ export function AdminCustomers() {
           <p className="reference-empty-text">{active ? "ไม่พบลูกค้าตามตัวกรอง" : "ยังไม่มีลูกค้า"}</p>
         )}
       </div>
-      {list.rows && <MoreRow next={list.next} more={list.more} loading={list.loadingMore} count={list.rows.length} />}
+      <Pager list={list} />
     </>
   );
 }
@@ -1934,6 +1925,16 @@ function VariantStockList({ product, onStock }: { product: ProductRow; onStock: 
   );
 }
 
+const PRODUCT_COLUMNS = [
+  { key: "product", label: "สินค้า", required: true },
+  { key: "price", label: "ราคา" },
+  { key: "status", label: "สถานะ" },
+  { key: "type", label: "ประเภท" },
+  { key: "stock", label: "สต็อกต่อตัวเลือก" },
+  { key: "sold", label: "ขายแล้ว" },
+  { key: "actions", label: "ปุ่มจัดการ" },
+];
+
 export function AdminProducts({
   categories,
   priceOf,
@@ -1948,6 +1949,21 @@ export function AdminProducts({
   const { go, toast } = useStore();
   const [filters, setFilters] = useState<Filters>(emptyProductFilters);
   const list = useCursorList<ProductRow>("/admin/products", "products", { ...filters, limit: "50" }, ["catalog", "orders"]);
+  const columns = useColumns("products", PRODUCT_COLUMNS);
+  const { show } = columns;
+  async function duplicateOne(p: ProductRow) {
+    const ok = await confirmDialog({
+      title: "คัดลอก " + p.name + "?",
+      text: "ได้สินค้าใหม่เป็นฉบับร่าง (ยังไม่เปิดขาย ไม่มีสต็อก)",
+      confirmText: "คัดลอกเป็นฉบับร่าง",
+    });
+    if (!ok) return;
+    try {
+      await onDuplicate(p.id);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   const [picked, setPicked] = useState<Set<string>>(new Set());
   // Bulk changes touch many products at once, so each one asks again before running.
   const [confirming, setConfirming] = useState<BulkAction | "duplicate" | "move" | null>(null);
@@ -2028,16 +2044,20 @@ export function AdminProducts({
   }
   return (
     <>
-      <div className="reference-admin-heading">
-        <div>
-          <h1>สินค้า</h1>
-          <p>สินค้าแต่ละชิ้นมีได้หลายตัวเลือกราคา และแต่ละตัวเลือกมีสต็อกของตัวเอง</p>
-        </div>
+      <PageHeading
+        label="จัดการ / แก้ไข"
+        title="จัดการสินค้า"
+        description="สินค้าแต่ละชิ้นมีได้หลายตัวเลือกราคา และแต่ละตัวเลือกมีสต็อกของตัวเอง"
+      >
+        <Link to="/admin/inventory" className="button secondary">
+          <PackageCheck size={16} />
+          นำเข้าสต็อก
+        </Link>
         <Link to="/admin/products/new" className="button primary">
           <Plus size={16} />
           เพิ่มสินค้า
         </Link>
-      </div>
+      </PageHeading>
       <FilterBar
         search={filters.q}
         placeholder="ค้นชื่อสินค้า"
@@ -2093,6 +2113,7 @@ export function AdminProducts({
           ]}
         />
       </FilterBar>
+      <ListTools list={list} columns={columns} />
       {pickedIds.length > 0 && (
         <div className="bulk-action-bar" role="region" aria-label="จัดการสินค้าที่เลือก">
           <strong>เลือก {pickedIds.length} สินค้า</strong>
@@ -2211,9 +2232,12 @@ export function AdminProducts({
                 />
               </th>
               <th>สินค้า</th>
-              <th>ราคา</th>
-              <th>สต็อกต่อตัวเลือก</th>
-              <th className="num">ขายแล้ว</th>
+              {show("price") && <th>ราคา</th>}
+              {show("status") && <th>สถานะ</th>}
+              {show("type") && <th>ประเภท</th>}
+              {show("stock") && <th>สต็อกต่อตัวเลือก</th>}
+              {show("sold") && <th className="num">ขายแล้ว</th>}
+              {show("actions") && <th className="admin-row-actions-col">จัดการ</th>}
             </tr>
           </thead>
           <tbody>
@@ -2245,18 +2269,62 @@ export function AdminProducts({
                       <Link to={"/admin/products/" + p.id}>{p.name}</Link>
                       <span className="product-state">
                         <span className="product-category-tag">{categoryLabel(p.category)}</span>
-                        <span>{p.active ? "เปิดขาย" : "ฉบับร่าง"}</span>
-                        {p.preorder && <span>พรีออเดอร์</span>}
+                        {!show("status") && <span>{p.active ? "เปิดขาย" : "ฉบับร่าง"}</span>}
+                        {!show("type") && p.preorder && <span>พรีออเดอร์</span>}
                         {p.featured && <span className="featured-tag">แนะนำ</span>}
                       </span>
                     </div>
                   </div>
                 </td>
-                <td className="nowrap">{priceOf(p.id)}</td>
-                <td>
-                  <VariantStockList product={p} onStock={() => onStock(p.name)} />
-                </td>
-                <td className="num">{p.sold}</td>
+                {show("price") && <td className="nowrap">{priceOf(p.id)}</td>}
+                {show("status") && (
+                  <td>
+                    <span className={"admin-state-pill " + (p.active ? "on" : "off")}>
+                      {p.active ? "เปิดขาย" : "ฉบับร่าง"}
+                    </span>
+                  </td>
+                )}
+                {show("type") && <td className="nowrap">{p.preorder ? "พรีออเดอร์" : "พร้อมส่ง"}</td>}
+                {show("stock") && (
+                  <td>
+                    <VariantStockList product={p} onStock={() => onStock(p.name)} />
+                  </td>
+                )}
+                {show("sold") && <td className="num">{p.sold}</td>}
+                {show("actions") && (
+                  <td className="admin-row-actions-col" onClick={(e) => e.stopPropagation()}>
+                    <div className="admin-table-actions">
+                      <Link
+                        to={"/admin/products/" + p.id}
+                        className="admin-icon-action"
+                        aria-label={"แก้ไข " + p.name}
+                        title="แก้ไข"
+                      >
+                        <Pencil size={15} />
+                      </Link>
+                      <button
+                        type="button"
+                        className="admin-icon-action"
+                        aria-label={"คัดลอก " + p.name}
+                        title="คัดลอกเป็นฉบับร่าง"
+                        onClick={() => void duplicateOne(p)}
+                      >
+                        <Copy size={15} />
+                      </button>
+                      {!p.preorder && (
+                        <button
+                          type="button"
+                          className="admin-icon-action"
+                          aria-label={"เติมสต็อก " + p.name}
+                          title="เติมสต็อก"
+                          onClick={() => onStock(p.name)}
+                        >
+                          <Plus size={15} />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -2266,7 +2334,7 @@ export function AdminProducts({
           <p className="reference-empty-text">{active ? "ไม่พบสินค้าตามตัวกรอง" : "ยังไม่มีสินค้า"}</p>
         )}
       </div>
-      {list.rows && <MoreRow next={list.next} more={list.more} loading={list.loadingMore} count={list.rows.length} />}
+      <Pager list={list} />
     </>
   );
 }
@@ -2769,7 +2837,7 @@ export function AdminFinance() {
           </p>
         )}
       </div>
-      {list.rows && <MoreRow next={list.next} more={list.more} loading={list.loadingMore} count={list.rows.length} />}
+      <Pager list={list} />
       {openId && <TxnDetailPanel id={openId} onClose={() => setOpenId(null)} />}
     </>
   );
@@ -3126,6 +3194,10 @@ const actionText: Record<string, string> = {
   REVEAL_LIMIT: "เปิดดูรหัสครบโควตาต่อชั่วโมง",
   TEAM_ROLE: "เปลี่ยนสิทธิ์ทีมงาน",
   STAFF_CREATE: "เพิ่มบัญชีทีมงาน",
+  STAFF_ROLE_CREATE: "สร้างบทบาทสิทธิ์การเข้าถึง",
+  STAFF_ROLE_UPDATE: "แก้ไขบทบาทสิทธิ์การเข้าถึง",
+  STAFF_ROLE_DELETE: "ลบบทบาทสิทธิ์การเข้าถึง",
+  STAFF_ROLE_ASSIGN: "กำหนดบทบาทให้ทีมงาน",
   STAFF_UPDATE: "แก้ชื่อทีมงาน",
   STAFF_ENABLE: "เปิดบัญชีทีมงาน",
   STAFF_DISABLE: "ปิดบัญชีทีมงาน",
@@ -3220,7 +3292,7 @@ function auditDetailText(detail: Record<string, unknown>) {
   return parts.join(" · ");
 }
 
-export function AdminAudit() {
+export function AdminAudit({ history = false }: { history?: boolean }) {
   const [scope, setScope] = useState("staff");
   const [action, setAction] = useState("");
   const list = useCursorList<AuditEntry>("/admin/audit", "entries", { scope: scope === "staff" ? "staff" : "", action, limit: "50" });
@@ -3236,12 +3308,11 @@ export function AdminAudit() {
   };
   return (
     <>
-      <div className="reference-admin-heading">
-        <div>
-          <h1>ประวัติการทำงาน</h1>
-          <p>ทุกการกระทำในหลังบ้านถูกบันทึกและแก้ไขไม่ได้ ใคร ทำอะไร กับอะไร เมื่อไหร่</p>
-        </div>
-      </div>
+      <PageHeading
+        label={history ? "ประวัติ / บันทึกการทำรายการ" : "ตั้งค่า"}
+        title={history ? "ประวัติการแก้ไขหลังบ้าน" : "ประวัติการทำงาน"}
+        description="ทุกการกระทำในหลังบ้านถูกบันทึกและแก้ไขไม่ได้ ใคร ทำอะไร กับอะไร เมื่อไหร่"
+      />
       <div className="admin-filters">
         <Select
           label="ผู้ทำ"
@@ -3263,6 +3334,8 @@ export function AdminAudit() {
             ["SAVE_PRODUCT", "บันทึกสินค้า"],
             ["IMPORT_CODES", "เติมสต็อก"],
             ["COUPON_", "คูปอง"],
+            ["STAFF_", "ทีมงานและสิทธิ์การเข้าถึง"],
+            ["TEAM_ROLE", "เปลี่ยนสิทธิ์ทีมงาน"],
             ["DELIVER_RESERVATION", "ส่งของพรีออเดอร์"],
             ["REVEAL_ORDER_CREDENTIALS", "เปิดดูรหัส"],
             ["SAVE_SETTINGS", "ตั้งค่าร้าน"],
@@ -3274,6 +3347,7 @@ export function AdminAudit() {
           ]}
         />
       </div>
+      <ListTools list={list} />
       <ErrorMessage message={list.error} />
       <div className="table-scroll reference-table admin-list-table">
         <table>
@@ -3308,14 +3382,63 @@ export function AdminAudit() {
         {list.rows === null && !list.error && <p className="reference-empty-text">กำลังโหลด…</p>}
         {list.rows?.length === 0 && <p className="reference-empty-text">ยังไม่มีรายการ</p>}
       </div>
-      {list.rows && <MoreRow next={list.next} more={list.more} loading={list.loadingMore} count={list.rows.length} />}
+      <Pager list={list} />
     </>
   );
 }
 
 // ---------------------------------------------------------------- Settings: team (FR-S4)
 
-type Member = { id: string; name: string; email: string; role: string; active: boolean; owner?: boolean; created_at: string };
+type Member = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  active: boolean;
+  owner?: boolean;
+  created_at: string;
+  /** STAFF only: access role (staff-roles.mjs). */
+  staffRole?: string;
+  staffRoleId?: string;
+};
+
+/** Access role of one team member (จัดการสิทธิ์การเข้าถึง). */
+function StaffRolePicker({ member, roles, onDone }: { member: Member; roles: { id: string; name: string }[]; onDone: () => void }) {
+  const { toast } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function change(staffRoleId: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api<{ staffRole: string }>("/admin/team/" + member.id + "/staff-role", { staffRoleId });
+      toast(member.name + " ใช้บทบาท " + r.staffRole + " แล้ว");
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <label className="staff-role-picker">
+      <span className="sr-only">บทบาทของ {member.name}</span>
+      <select
+        aria-label={"บทบาทของ " + member.name}
+        value={member.staffRoleId ?? ""}
+        disabled={busy}
+        onChange={(e) => void change(e.target.value)}
+      >
+        {roles.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.name}
+          </option>
+        ))}
+      </select>
+      {error && <small className="error-message">{error}</small>}
+    </label>
+  );
+}
 
 let healthMode: Promise<string> | null = null;
 /** While test payments are on, anyone can buy with free test credit, so real accounts must not go into stock. */
@@ -3485,10 +3608,17 @@ export function AdminTeam() {
   const [confirming, setConfirming] = useState<string | null>(null);
   // A new admin needs the acting admin's password again (server checks currentPassword).
   const [addRole, setAddRole] = useState("STAFF");
+  const [roles, setRoles] = useState<{ id: string; name: string }[]>([]);
   const load = () =>
     api<{ team: Member[] }>("/admin/team")
       .then((r) => setTeam(r.team))
       .catch((e) => setError((e as Error).message));
+  useEffect(() => {
+    if (user?.role === "ADMIN")
+      api<{ roles: { id: string; name: string }[] }>("/admin/staff-roles")
+        .then((r) => setRoles(r.roles))
+        .catch(() => setRoles([]));
+  }, [user?.role]);
   useEffect(() => {
     void load();
   }, []);
@@ -3536,15 +3666,16 @@ export function AdminTeam() {
   const locked = (m: Member) => m.id === user?.id || !!m.owner;
   return (
     <>
-      <div className="reference-admin-heading">
-        <div>
-          <h1>ทีมงาน</h1>
-          <p>
-            แอดมินทำได้ทุกอย่าง รวมถึงการเงินและเพิ่มแอดมินคนอื่น · ทีมงานตอบแชท ดูออเดอร์ ส่งของพรีออเดอร์ และดูลูกค้าได้
-            แต่ไม่เห็นการเงิน ตั้งค่า และแก้สินค้าไม่ได้
-          </p>
-        </div>
-      </div>
+      <PageHeading
+        label="จัดการ / แก้ไข"
+        title="ทีมงาน"
+        description={
+          <>
+            แอดมินทำได้ทุกอย่าง รวมถึงการเงินและเพิ่มแอดมินคนอื่น · ทีมงานทำได้ตามบทบาทที่เลือก (ค่าเริ่มต้น: ตอบแชท ดูออเดอร์
+            ส่งของพรีออเดอร์ และดูลูกค้า ไม่เห็นการเงิน) · <Link to="/admin/permissions">จัดการสิทธิ์การเข้าถึง</Link>
+          </>
+        }
+      />
       <ErrorMessage message={error} />
       <div className="admin-detail-grid">
         <section className="reference-admin-card admin-detail-card">
@@ -3556,8 +3687,12 @@ export function AdminTeam() {
                 {m.name} {m.id === user?.id && <span className="admin-chip">ฉัน</span>}
                 <small>
                   {m.email} · {m.owner ? "เจ้าของร้าน" : m.role === "ADMIN" ? "แอดมิน" : "ทีมงาน"}
+                  {m.role === "STAFF" && m.staffRole && " · " + m.staffRole}
                   {!m.active && " · ปิดอยู่"}
                 </small>
+                {m.role === "STAFF" && roles.length > 0 && (
+                  <StaffRolePicker member={m} roles={roles} onDone={() => void load()} />
+                )}
               </span>
               {!locked(m) && (
                 <span className="admin-row-actions">
@@ -4281,6 +4416,7 @@ export function VariantStock({
     "inventory",
     { status, limit: "50" },
     ["catalog", "orders"],
+    { append: true },
   );
   const counts = list.meta?.counts as StockCounts | undefined;
   useEffect(() => {

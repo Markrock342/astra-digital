@@ -341,7 +341,8 @@ export function createAdminFinanceApis({
           ])
         : null;
 
-    return { transactions: page, summary, nextCursor };
+    // total: rows matching the filters (same count as the summary), for the pager.
+    return { transactions: page, summary, nextCursor, total: agg.count };
   }
 
   /** FR-F5: one ledger row with its event timeline, order, customer and actor. */

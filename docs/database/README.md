@@ -12,5 +12,7 @@
 | DB-05 Test Plan | [DB_TEST_PLAN.md](DB_TEST_PLAN.md) |
 | รายงานส่งมาร์ค | [MARK_HANDOFF_REPORT.md](MARK_HANDOFF_REPORT.md) |
 | รายงาน MIG-005 | [MARK_REPORT_MIG_005.md](MARK_REPORT_MIG_005.md) |
+| หลังบ้านใหม่ตามเว็บอ้างอิงลูกค้า (4 ธ.ค. 2026) | [MARK_REPORT_ADMIN_BACKOFFICE_WESTERN.md](MARK_REPORT_ADMIN_BACKOFFICE_WESTERN.md) |
+| branch qc/nott-round2-ladder ที่ค้าง (4 ธ.ค. 2026) | [MARK_REPORT_STALE_QC_BRANCH.md](MARK_REPORT_STALE_QC_BRANCH.md) |
 
 Roadmap: [../roadmaps/NOTT-DB-ARCHITECTURE.md](../roadmaps/NOTT-DB-ARCHITECTURE.md)
