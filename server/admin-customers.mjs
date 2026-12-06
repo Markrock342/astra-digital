@@ -121,6 +121,10 @@ export function createAdminCustomerApis({
       const lastName = optional(input.lastName, 40, "นามสกุล") ?? "";
       const email = clean(input.email, 5, 160, "อีเมล").toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, "อีเมลไม่ถูกต้อง");
+      // A team member let in by an access role (staff-roles.mjs) may edit the name, phone and
+      // note, never the sign-in email: a new email + "forgot password" would take the account.
+      if (user.staffElevated && String(row.email).toLowerCase() !== email)
+        fail(403, "เปลี่ยนอีเมลลูกค้าได้เฉพาะผู้ดูแลร้าน");
       if (one("SELECT id FROM users WHERE email=? AND id<>?", email, row.id))
         fail(409, "อีเมลนี้มีบัญชีอื่นใช้แล้ว");
       const phone = optional(input.phone, 20, "เบอร์โทร");

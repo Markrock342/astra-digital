@@ -184,3 +184,21 @@ test("normalizePermissions drops unknown keys and non-boolean values", () => {
   assert.equal("hack" in out.orders, false);
   assert.equal("finance" in out, false);
 });
+
+test("a role with customers.update edits the name but never the sign-in email", async (t) => {
+  const { s, call, admin, staff, staffId, buyerId } = shop(t);
+  const role = await call("POST", "/api/admin/staff-roles", admin, {
+    name: "แก้ข้อมูลลูกค้า",
+    permissions: { customers: { access: true, read: true, update: true } },
+  });
+  await call("POST", `/api/admin/team/${staffId}/staff-role`, admin, { staffRoleId: role.body.role.id });
+  const before = s.db.prepare("SELECT email FROM users WHERE id=?").get(buyerId).email;
+  const takeover = await call("POST", `/api/admin/customers/${buyerId}`, staff, { firstName: "QA", lastName: "Buyer", email: "staff-owned@example.invalid" });
+  assert.equal(takeover.status, 403);
+  assert.equal(s.db.prepare("SELECT email FROM users WHERE id=?").get(buyerId).email, before);
+  const rename = await call("POST", `/api/admin/customers/${buyerId}`, staff, { firstName: "Renamed", lastName: "Buyer", email: before });
+  assert.equal(rename.status, 200);
+  assert.equal(rename.body.customer.firstName, "Renamed");
+  const byAdmin = await call("POST", `/api/admin/customers/${buyerId}`, admin, { firstName: "Renamed", email: "new-mail@example.invalid" });
+  assert.equal(byAdmin.status, 200);
+});
